@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.env
+work_build/
+*.mp4
+*.wav
+*.png
+*.jpg
+.youtube_token.json

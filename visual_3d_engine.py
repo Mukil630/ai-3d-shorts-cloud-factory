@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
 Photoreal 3D Isometric Cutaway Keyframe Engine (Unlimited Free NVIDIA NIM -> Cloudflare FLUX Failover).
-Includes strict architectural prompt sanitization to prevent false CONTENT_FILTERED rejections!
+Includes strict CONTENT_FILTERED + anti-black-frame pixel QA gate & zero-seed Cloudflare compliance!
 """
 import base64
+import io
 import json
 import os
 import re
 import time
 import urllib.request
 from pathlib import Path
+from PIL import Image, ImageStat
 
 from dotenv import load_dotenv
 
@@ -40,6 +42,18 @@ def sanitize_prompt(prompt: str) -> str:
     return s
 
 
+def _is_valid_image_bytes(raw: bytes) -> bool:
+    if not raw or len(raw) < 12000:
+        return False
+    try:
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        max_std = max(ImageStat.Stat(im).stddev)
+        max_val = max(hi for _, hi in im.getextrema())
+        return max_val >= 18 and max_std >= 8.0
+    except Exception:
+        return False
+
+
 def _call_nvidia_nim(api_key: str, prompt: str) -> bytes | None:
     if not api_key:
         return None
@@ -53,45 +67,55 @@ def _call_nvidia_nim(api_key: str, prompt: str) -> bytes | None:
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
                     "Accept": "application/json",
-                    "User-Agent": "AI3DShortsFactory/1.0",
+                    "User-Agent": "AI3DShortsFactory/1.1",
                 },
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=75) as r:
                 obj = json.loads(r.read().decode("utf-8"))
             arts = obj.get("artifacts") or []
-            b64 = (arts[0].get("base64") if arts else None) or obj.get("image")
+            first = arts[0] if arts else {}
+            if (first.get("finishReason") or obj.get("finishReason") or "").upper() == "CONTENT_FILTERED":
+                print(f"  [NV FILTERED] {model}: CONTENT_FILTERED -> failing over!", flush=True)
+                continue
+            b64 = first.get("base64") or obj.get("image")
             if b64:
-                return base64.b64decode(b64)
+                raw = base64.b64decode(b64)
+                if _is_valid_image_bytes(raw):
+                    return raw
+                print(f"  [NV BLANK] {model}: rejected blank/tiny frame ({len(raw)}B)", flush=True)
         except Exception as e:
             print(f"  [NV WARN] {model}: {e}", flush=True)
     return None
 
 
-def _call_cloudflare_flux(acc: str, tok: str, prompt: str, seed: int) -> bytes | None:
+def _call_cloudflare_flux(acc: str, tok: str, prompt: str) -> bytes | None:
     if not acc or not tok:
         return None
     try:
         url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+        # NOTE: Cloudflare strictly rejects 'seed' with HTTP 400 code 5006!
         req = urllib.request.Request(
             url,
-            data=json.dumps({"prompt": sanitize_prompt(prompt), "steps": 4, "seed": seed}).encode("utf-8"),
+            data=json.dumps({"prompt": sanitize_prompt(prompt), "steps": 4}).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {tok}",
                 "Content-Type": "application/json",
-                "User-Agent": "AI3DShortsFactory/1.0",
+                "User-Agent": "AI3DShortsFactory/1.1",
             },
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=90) as r:
             ctype = (r.headers.get("Content-Type") or "").lower()
             raw = r.read()
-            if "image/" in ctype:
+            if "image/" in ctype and _is_valid_image_bytes(raw):
                 return raw
             obj = json.loads(raw.decode("utf-8"))
             b64 = (obj.get("result") or {}).get("image")
             if b64:
-                return base64.b64decode(b64)
+                dec = base64.b64decode(b64)
+                if _is_valid_image_bytes(dec):
+                    return dec
     except Exception as e:
         print(f"  [CF WARN] {e}", flush=True)
     return None
@@ -103,25 +127,29 @@ def generate_keyframes(beats: list[dict], kf_dir: Path) -> list[Path]:
     cf_acc = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
     cf_tok = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
 
+    nv_disabled = False
     paths = []
     for idx, b in enumerate(beats):
         out_p = kf_dir / f"kf_{idx:02d}_{b['id']}.png"
-        if out_p.exists() and out_p.stat().st_size > 20_000:
+        if out_p.exists() and _is_valid_image_bytes(out_p.read_bytes()):
             print(f"[KF CACHED] {out_p.name}", flush=True)
             paths.append(out_p)
             continue
 
         raw_prompt = b["visual_prompt"]
         full_prompt = raw_prompt if raw_prompt.lower().startswith("photorealistic 3d") else (STYLE_PREFIX + raw_prompt)
-        img = _call_nvidia_nim(nv_key, full_prompt)
+        img = None
         src = "nvidia_nim"
+        if not nv_disabled:
+            img = _call_nvidia_nim(nv_key, full_prompt)
+            if not img:
+                nv_disabled = True
         if not img:
-            img = _call_cloudflare_flux(cf_acc, cf_tok, full_prompt, 1200 + idx)
+            img = _call_cloudflare_flux(cf_acc, cf_tok, full_prompt)
             src = "cloudflare_flux"
         if not img:
-            # Ultra-safe architectural fallback prompt
             safe_p = STYLE_PREFIX + "Isometric cutaway 3D architectural engineering model with glowing blue blueprint gridlines and clean geometric layers"
-            img = _call_nvidia_nim(nv_key, safe_p) or _call_cloudflare_flux(cf_acc, cf_tok, safe_p, 9999 + idx)
+            img = _call_cloudflare_flux(cf_acc, cf_tok, safe_p)
             src = "safe_fallback"
         if not img:
             raise RuntimeError(f"All image backends failed for beat {idx}: {b['id']}")

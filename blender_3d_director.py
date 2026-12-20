@@ -26,7 +26,13 @@ for cand in ["/home/mukil/jarvis-core/.env", ".env"]:
         load_dotenv(cand, override=False)
 
 ROOT = Path(__file__).resolve().parent
-TEXT_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.6-flash")
+TEXT_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+)
 
 
 def find_blender_binary() -> str | None:
@@ -81,7 +87,7 @@ def generate_and_verify_blender_scene(topic_item: dict, script: dict, timeline_p
         raise RuntimeError("Blender 4.2 binary not found!")
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    client = genai.Client(api_key=api_key, http_options={"timeout": 45000})
+    client = genai.Client(api_key=api_key, http_options={"timeout": 120000})
 
     beats_txt = "\n".join(
         f"  Beat {i+1} ({b['start']:.1f}s - {b['end']:.1f}s): {b['caption']}"
@@ -124,20 +130,23 @@ STRICT BLENDER 4.2 LTS SAFETY RULES (MUST FOLLOW 100%):
 
     cur_prompt = prompt_base
     last_err = ""
-    for attempt in range(1, 4):
-        model_name = TEXT_MODELS[(attempt - 1) % len(TEXT_MODELS)]
-        print(f"[BLENDER AI DIRECTOR] Generating Blender 4.2 bpy scene (attempt {attempt}/3 via {model_name})...", flush=True)
+    for attempt in range(1, len(TEXT_MODELS) + 1):
+        model_name = TEXT_MODELS[attempt - 1]
+        print(f"[BLENDER AI DIRECTOR] Generating Blender 4.2 bpy scene (attempt {attempt}/{len(TEXT_MODELS)} via {model_name})...", flush=True)
         try:
             resp = client.models.generate_content(
                 model=model_name,
                 contents=cur_prompt,
-                config=types.GenerateContentConfig(temperature=0.45),
+                config=types.GenerateContentConfig(temperature=0.35),
             )
             code = _extract_py(resp.text)
             if "import bpy" not in code:
                 raise ValueError("Generated script missing `import bpy`")
             bootstrap = f"import sys\nif {str(ROOT)!r} not in sys.path:\n    sys.path.insert(0, {str(ROOT)!r})\n"
-            out_py.write_text(bootstrap + code + "\n", encoding="utf-8")
+            full_code = bootstrap + code + "\n"
+            # Instant Python syntax gate before spawning Blender!
+            compile(full_code, str(out_py), "exec")
+            out_py.write_text(full_code, encoding="utf-8")
 
             # Clear old previews & run Headless Blender QA!
             for old in preview_dir.glob("*"):

@@ -56,8 +56,8 @@ Return ONLY valid JSON matching this exact schema:
       "tamil": "Energetic spoken Tamil sentence (10-16 words, natural spoken Tamil, NO English brackets or stage directions, NO symbols)",
       "caption": "Punchy Tanglish/English 5-9 word pop caption matching the Tamil line",
       "sfx": "one of: thud_splash, sand_pour, granite_lock, quake_rumble, xray_scan, chime, whoosh",
-      "visual_prompt": "Photorealistic 3D Blender Octane isometric cutaway studio diorama on clean bright light-grey studio backdrop... (specific physical mechanism, NO text, NO letters, NO violent words)",
-      "motion_prompt": "Photorealistic 3D engineering animation on bright studio background, specific smooth physical motion + camera move",
+      "visual_prompt": "Photorealistic 8K Unreal Engine 5 documentary 3D cinematic scene with FULL real-world environment, realistic sky/mountains/ocean/architecture and volumetric sunlight (or dramatic dark-lit translucent anatomical/engineering cross-section built inside a real location — NEVER a floating toy on a plain white/grey box!), ultra-detailed PBR textures, ZERO logos, ZERO brand names, ZERO text, ZERO watermarks",
+      "motion_prompt": "Smooth photorealistic 3D documentary cinema motion: specific realistic physical fluid/mechanical motion + steady cinematic drone/orbit camera glide, sharp stable subjects, zero deformation",
       "morph_to_next": false,
       "target_clip_sec": 4.5
     }
@@ -68,8 +68,8 @@ STRICT RULES:
 2. Beat 1 MUST be an instant 3-second visual problem/failure hook (NO 'Welcome', NO 'Hello friends'!).
 3. Beats 2-6 reveal step-by-step X-ray / cutaway physical proof (foundation, cross-section, glowing stress/airflow/fluid/particles, red-to-green safety shift).
 4. Beat 7 is a grand climax reveal + quick natural Tamil subscribe hook.
-5. Every visual_prompt MUST specify bright clean light-grey studio backdrop, realistic 3D PBR cutaway, and ZERO text/watermarks.
-6. 100% advertiser-friendly Green-Dollar YPP safe educational facts only."""
+5. Every visual_prompt MUST place the 3D engineering/science subject inside a FULL, RICH, REAL-WORLD CINEMATIC ENVIRONMENT (real sky, mountains, ocean, city, space, or richly lit macro chamber with volumetric sunlight & reflections — NEVER a plain blank white/grey studio void, and NEVER write brand names like 'National Geographic' or 'BBC' so ZERO logos or watermarks appear!).
+6. 100% advertiser-friendly Green-Dollar YPP safe educational facts only. NEVER use the Tamil word 'மாப்ள'."""
 
     user_prompt = (
         f"Create a jaw-dropping 7-beat 55-second 3D X-Ray Cutaway Tamil YouTube Short on:\n"

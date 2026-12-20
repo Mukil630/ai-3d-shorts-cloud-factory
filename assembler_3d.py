@@ -31,8 +31,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: PopCap,DejaVu Sans,66,&H00FFFFFF,&H0000D7FF,&H00101010,&H80000000,-1,0,0,0,100,100,1,0,1,7,3,2,65,65,220,1
-Style: TopTag,DejaVu Sans,34,&H00181818,&H00000000,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,2,0,1,5,0,8,50,50,70,1
+Style: PopCap,DejaVu Sans,68,&H00FFFFFF,&H0000D7FF,&H00000000,&HA0000000,-1,0,0,0,100,100,0,0,1,8,4,2,64,64,300,1
+Style: TopTag,DejaVu Sans,34,&H00E8F4FF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,4,2,8,40,40,68,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -107,30 +107,31 @@ def _prepare_segment(clip_path: Path | None, kf_path: Path, target_dur: float, o
         print(f"  [SEG {idx:02d} AI-VIDEO] {clip_path.name} -> {target_dur:.2f}s", flush=True)
         return
 
-    # High-craft Cinema 2.5D Motion Fallback (Zoom-Punch / Seismic Shake / Smooth Orbit Pan)
+    # High-craft Smooth 8K Cinema 2.5D Motion Fallback (silky 1.01->1.08 gentle camera motion, zero over-zoom!)
     frames = max(15, int(round(target_dur * 30)))
     if fx_mode == "quake":
-        z_expr = "min(zoom+0.0009,1.15)"
-        x_expr = "iw/2-(iw/zoom/2)+sin(on*1.9)*14"
-        y_expr = "ih/2-(ih/zoom/2)+cos(on*2.3)*8"
+        z_expr = f"1.04+0.05*on/{frames}"
+        x_expr = "(iw-iw/zoom)*0.5+sin(on*1.9)*7"
+        y_expr = "(ih-ih/zoom)*0.42+cos(on*2.3)*5"
     elif idx % 2 == 0:
-        z_expr = "min(zoom+0.0011,1.18)"
-        x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
+        z_expr = f"1.01+0.07*on/{frames}"
+        x_expr = "(iw-iw/zoom)*0.5"
+        y_expr = "(ih-ih/zoom)*0.40"
     else:
-        z_expr = "if(eq(on,1),1.16,max(zoom-0.0010,1.0))"
-        x_expr = "iw/2-(iw/zoom/2)"
-        y_expr = "ih/2-(ih/zoom/2)"
+        z_expr = f"1.08-0.07*on/{frames}"
+        x_expr = "(iw-iw/zoom)*0.5"
+        y_expr = "(ih-ih/zoom)*0.40"
 
     vf = (
-        "scale=1200:2134:force_original_aspect_ratio=increase:flags=lanczos,crop=1200:2134,"
+        "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,"
         f"zoompan=z='{z_expr}':d={frames}:x='{x_expr}':y='{y_expr}':s=1080x1920:fps=30,"
-        "unsharp=5:5:0.60:3:3:0.30,eq=contrast=1.04:saturation=1.06,"
-        "fade=t=in:st=0:d=0.10"
+        "unsharp=5:5:0.55:3:3:0.25,eq=contrast=1.05:saturation=1.07,"
+        "fade=t=in:st=0:d=0.12"
     )
     subprocess.run([
-        "ffmpeg", "-y", "-loop", "1", "-i", str(kf_path), "-t", f"{target_dur:.3f}",
-        "-vf", vf, "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
+        "ffmpeg", "-y", "-i", str(kf_path),
+        "-vf", vf, "-frames:v", str(frames),
+        "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
         str(out_seg),
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"  [SEG {idx:02d} CINEMA-2.5D] {kf_path.name} ({fx_mode}) -> {target_dur:.2f}s", flush=True)

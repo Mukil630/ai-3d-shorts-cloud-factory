@@ -30,16 +30,18 @@ def set_key(obj, data_path, frame, value=None, interp="BEZIER"):
 
 
 def set_vis(obj, start_f, end_f):
-    """Toggle viewport & render visibility cleanly outside [start_f, end_f]."""
+    """Toggle viewport & render visibility cleanly outside [start_f, end_f] for obj AND all children."""
+    targets = [obj] + list(getattr(obj, "children_recursive", []))
     pts = [(1, True)]
     if start_f > 1:
         pts.append((start_f - 1, True))
     pts.extend([(start_f, False), (end_f, False), (end_f + 1, True)])
-    for f, hidden in pts:
-        obj.hide_render = hidden
-        obj.hide_viewport = hidden
-        obj.keyframe_insert(data_path="hide_render", frame=f)
-        obj.keyframe_insert(data_path="hide_viewport", frame=f)
+    for target in targets:
+        for f, hidden in pts:
+            target.hide_render = hidden
+            target.hide_viewport = hidden
+            target.keyframe_insert(data_path="hide_render", frame=f)
+            target.keyframe_insert(data_path="hide_viewport", frame=f)
 
 
 def _make_noise_pbr(name, col_a, col_b, scale=6.0, rough=0.65, metal=0.0, bump=0.25):

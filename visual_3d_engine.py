@@ -202,8 +202,12 @@ def _call_nvidia_nim(api_key: str, prompt: str) -> bytes | None:
 def generate_keyframes(beats: list[dict], kf_dir: Path) -> list[Path]:
     kf_dir.mkdir(parents=True, exist_ok=True)
     nv_key = os.getenv("NVIDIA_API_KEY", "").strip()
-    cf_acc = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
-    cf_tok = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    cf_accounts = [
+        ("cf_primary", os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip(), os.getenv("CLOUDFLARE_API_TOKEN", "").strip()),
+        ("cf_backup", os.getenv("CLOUDFLARE_BACKUP_ACCOUNT_ID", "").strip(), os.getenv("CLOUDFLARE_BACKUP_API_TOKEN", "").strip()),
+        ("cf_backup2", os.getenv("CLOUDFLARE_BACKUP2_ACCOUNT_ID", "").strip(), os.getenv("CLOUDFLARE_BACKUP2_API_TOKEN", "").strip()),
+    ]
+    cf_accounts = [(n, a, t) for n, a, t in cf_accounts if a and t]
     hf_tok = os.getenv("HF_TOKEN", "").strip()
 
     nv_disabled = False
@@ -218,11 +222,17 @@ def generate_keyframes(beats: list[dict], kf_dir: Path) -> list[Path]:
         raw_prompt = b["visual_prompt"]
         full_prompt = STYLE_PREFIX + raw_prompt
 
-        img = _call_cloudflare_flux2_klein(cf_acc, cf_tok, full_prompt)
-        src = "cloudflare_flux2_klein"
-        if not img:
-            img = _call_cloudflare_flux(cf_acc, cf_tok, full_prompt)
-            src = "cloudflare_flux_schnell"
+        img = None
+        src = "none"
+        for cname, cacc, ctok in cf_accounts:
+            img = _call_cloudflare_flux2_klein(cacc, ctok, full_prompt)
+            if img:
+                src = f"{cname}_flux2_klein"
+                break
+            img = _call_cloudflare_flux(cacc, ctok, full_prompt)
+            if img:
+                src = f"{cname}_flux_schnell"
+                break
         if not img:
             img = _call_hf_flux_space(hf_tok, full_prompt, seed=100 + idx * 17)
             src = "hf_flux_space"

@@ -197,15 +197,15 @@ def create_billboard_callout(name, text, loc, cam, accent_mat, bg_mat, txt_mat, 
     return holder
 
 
-def setup_studio_and_render(scene, mats, total_frames, res_scale=75, fps=24):
+def setup_studio_and_render(scene, mats, total_frames, res_scale=55, fps=15):
     scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.eevee.taa_render_samples = 8
+    scene.eevee.taa_render_samples = 4
     scene.eevee.use_shadows = True
     scene.eevee.use_raytracing = False
 
     scene.render.resolution_x = 1080
     scene.render.resolution_y = 1920
-    scene.render.resolution_percentage = res_scale
+    scene.render.resolution_percentage = int(res_scale if res_scale > 2 else round(res_scale * 100))
     scene.render.fps = fps
     scene.frame_start = 1
     scene.frame_end = total_frames

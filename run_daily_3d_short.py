@@ -55,7 +55,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--launch-thanjavur-today", action="store_true")
     ap.add_argument("--engine", default="blender", choices=["blender", "ai_video"], help="3D render engine (default: blender)")
-    ap.add_argument("--blender-scale", type=int, default=75, help="Blender render resolution percent (default 75 -> Lanczos 1080x1920)")
+    ap.add_argument("--blender-scale", type=int, default=55, help="Blender render resolution percent (default 55 -> fast 6-min CPU render + Lanczos 1080x1920)")
     ap.add_argument("--schedule-ist", default="13:00", help="IST publish time HH:MM or 'now'")
     ap.add_argument("--dry-run", action="store_true", help="Render locally without uploading to YouTube")
     ap.add_argument("--force", action="store_true", help="Bypass same-day dedup guard")

@@ -98,7 +98,7 @@ def generate_and_verify_blender_scene(topic_item: dict, script: dict, timeline_p
 
 TOPIC: {topic_item['topic']}
 ENGINEERING / SCIENCE MECHANISM: {topic_item.get('angle', '')}
-TIMED AUDIO BEATS (sync your 4 animation acts strictly to these seconds at 24 fps!):
+TIMED AUDIO BEATS (sync your 4 animation acts strictly to these seconds at 15 fps!):
 {beats_txt}
 
 PRE-BUILT STUDIO TOOLKIT AVAILABLE TO IMPORT (`import blender_pbr_toolkit as tk`):
@@ -106,7 +106,7 @@ PRE-BUILT STUDIO TOOLKIT AVAILABLE TO IMPORT (`import blender_pbr_toolkit as tk`
 - `mats = tk.build_materials()` -> dict keys:
   `'studio'`, `'earth'`, `'concrete'`, `'granite'`, `'steel'`, `'gold'`, `'tissue'`, `'plaque'`, `'titanium'`,
   `'water'`, `'glass'`, `'glow_cyan'`, `'glow_red'`, `'glow_green'`, `'glow_gold'`, `'label_bg'`, `'label_txt'`
-- `cam, target = tk.setup_studio_and_render(scene, mats, total_frames, res_scale=res_scale, fps=24)`
+- `cam, target = tk.setup_studio_and_render(scene, mats, total_frames, res_scale=res_scale, fps=15)`
 - `tk.set_key(obj, data_path, frame, value=None, interp="BEZIER")`
 - `tk.set_vis(obj, start_f, end_f)` (hides obj outside [start_f, end_f])
 - `tk.create_curved_arrow(name, pts_list_of_3tuples, mat, radius=0.05, parent=None)`
@@ -188,7 +188,7 @@ def render_blender_animation_mp4(
     work_dir: Path,
     out_mp4: Path,
     top_badge: str,
-    res_scale: int = 75,
+    res_scale: int = 55,
 ) -> tuple[Path, Path]:
     import assembler_3d
 
@@ -203,7 +203,7 @@ def render_blender_animation_mp4(
         old.unlink(missing_ok=True)
 
     t0 = time.time()
-    print(f"[BLENDER RENDER] Rendering full 24fps Blender 4.2 EEVEE Next animation ({tl['total_duration']:.1f}s, scale={res_scale}%)...", flush=True)
+    print(f"[BLENDER RENDER] Rendering full 15fps->30fps Blender 4.2 EEVEE Next animation ({tl['total_duration']:.1f}s, scale={res_scale}%)...", flush=True)
     proc = _run_blender_cmd(
         blender_bin,
         scene_py,
@@ -213,7 +213,7 @@ def render_blender_animation_mp4(
             "--preview-dir", str(work_dir / "blender_preview"),
             "--scale", str(res_scale),
         ],
-        timeout=1500,
+        timeout=2400,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"Blender render failed:\n{((proc.stderr or '') + (proc.stdout or ''))[-900:]}")
@@ -224,6 +224,8 @@ def render_blender_animation_mp4(
     print(f"[BLENDER RENDER OK in {time.time()-t0:.1f}s] {len(rendered_frames)} frames!", flush=True)
 
     ext = rendered_frames[0].suffix
+    # Match exact source fps to audio duration so audio & animation stay 100% locked!
+    src_fps = max(10.0, min(30.0, len(rendered_frames) / max(1.0, float(tl["total_duration"]))))
     ass_path = work_dir / "captions.ass"
     assembler_3d.write_pop_captions(tl, top_badge, ass_path)
     ass_esc = str(ass_path.resolve()).replace("\\", "/").replace(":", r"\:")
@@ -231,7 +233,7 @@ def render_blender_animation_mp4(
     # Upscale cleanly to broadcast 1080x1920 @ 30fps + burn kinetic pop captions + mux Gemini 2.5 Tamil audio!
     subprocess.run([
         "ffmpeg", "-y",
-        "-framerate", "24",
+        "-framerate", f"{src_fps:.3f}",
         "-i", str(frames_dir / f"frame_%04d{ext}"),
         "-i", str(tl["master_wav"]),
         "-vf", f"scale=1080:1920:flags=lanczos,fps=30,unsharp=5:5:0.45:3:3:0.20,ass='{ass_esc}',format=yuv420p",

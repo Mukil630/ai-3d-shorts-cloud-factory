@@ -86,6 +86,17 @@ jobs:
           if [ "${{ inputs.force }}" = "true" ]; then ARGS+=("--force"); fi
           xvfb-run -a -s "-screen 0 1280x1024x24" python3 -u run_daily_3d_short.py "${ARGS[@]}"
 
+      - name: Upload Dry-Run Preview Artifact
+        if: success() && inputs.dry_run == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-3d-dryrun-preview
+          path: |
+            work_build/*/*_AI_3D_Short_1080x1920.mp4
+            work_build/*/*_thumbnail.jpg
+            work_build/*/blender_preview/*
+          retention-days: 2
+
       - name: Commit updated topics_3d_queue.json
         if: success() && inputs.dry_run != true
         shell: bash

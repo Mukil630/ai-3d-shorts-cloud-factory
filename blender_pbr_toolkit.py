@@ -90,7 +90,8 @@ def _make_emission(name, color, strength=5.0):
 
 def build_materials() -> dict:
     mats = {}
-    mats["studio"] = _make_noise_pbr("StudioFloor", (0.76, 0.77, 0.79, 1.0), (0.82, 0.83, 0.85, 1.0), scale=2.0, rough=0.86, bump=0.02)
+    mats["studio"] = _make_noise_pbr("StudioFloor", (0.030, 0.036, 0.050, 1.0), (0.052, 0.062, 0.082, 1.0), scale=3.5, rough=0.42, metal=0.18, bump=0.04)
+    mats["dark_metal"] = _make_noise_pbr("DarkAnodizedMetal", (0.06, 0.07, 0.09, 1.0), (0.12, 0.14, 0.18, 1.0), scale=10.0, rough=0.32, metal=0.85, bump=0.06)
     mats["earth"] = _make_noise_pbr("EarthClay", (0.20, 0.12, 0.06, 1.0), (0.38, 0.25, 0.14, 1.0), scale=4.5, rough=0.88, bump=0.35)
     mats["concrete"] = _make_noise_pbr("Concrete", (0.38, 0.40, 0.43, 1.0), (0.56, 0.58, 0.61, 1.0), scale=7.5, rough=0.78, bump=0.22)
     mats["granite"] = _make_noise_pbr("Granite", (0.45, 0.39, 0.31, 1.0), (0.64, 0.56, 0.45, 1.0), scale=9.0, rough=0.72, bump=0.30)
@@ -125,6 +126,97 @@ def build_materials() -> dict:
     mats["label_bg"] = _make_emission("LabelCardBG", (0.04, 0.07, 0.12, 1.0), strength=0.35)
     mats["label_txt"] = _make_emission("LabelText", (1.0, 1.0, 1.0, 1.0), strength=2.6)
     return mats
+
+
+def add_bevel_smooth(obj, width=0.025, segments=2):
+    """Add smooth shading and beveled edges so primitives catch realistic studio rim highlights."""
+    if obj and obj.type == "MESH":
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+        bev = obj.modifiers.new(name="StudioBevel", type="BEVEL")
+        bev.width = width
+        bev.segments = segments
+        bev.limit_method = "ANGLE"
+    return obj
+
+
+def create_pedestal(name="HeroPedestal", radius=2.4, height=0.22, z=-1.6, mats=None, accent_key="glow_cyan"):
+    """Grounded dark studio turntable stage with an illuminated accent ring."""
+    holder = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(holder)
+    holder.location = (0, 0, z)
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=radius, depth=height, location=(0, 0, 0))
+    base = bpy.context.active_object
+    base.name = f"{name}_base"
+    add_bevel_smooth(base, width=0.03, segments=3)
+    if mats and "dark_metal" in mats:
+        base.data.materials.append(mats["dark_metal"])
+    base.parent = holder
+
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=radius * 0.96, minor_radius=0.025,
+        major_segments=48, minor_segments=12,
+        location=(0, 0, height * 0.5 + 0.01),
+    )
+    ring = bpy.context.active_object
+    ring.name = f"{name}_ring"
+    if mats and accent_key in mats:
+        ring.data.materials.append(mats[accent_key])
+    ring.parent = holder
+    return holder
+
+
+def create_pipe_tube(name, pts, mat, radius=0.055, parent=None):
+    """Smooth spline pipe/channel for fluid flow, arteries, cables, or conduits."""
+    curve_data = bpy.data.curves.new(name=f"{name}_curve", type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.bevel_depth = radius
+    curve_data.bevel_resolution = 6
+    curve_data.use_fill_caps = True
+    spline = curve_data.splines.new("NURBS")
+    spline.points.add(len(pts) - 1)
+    for i, p in enumerate(pts):
+        spline.points[i].co = (p[0], p[1], p[2], 1.0)
+    spline.use_endpoint_u = True
+    obj = bpy.data.objects.new(name, curve_data)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    if parent:
+        obj.parent = parent
+    return obj
+
+
+def create_gear(name, teeth=12, radius=0.55, depth=0.16, loc=(0, 0, 0), mat=None, parent=None):
+    """Procedural beveled mechanical gear."""
+    holder = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(holder)
+    holder.location = loc
+    if parent:
+        holder.parent = parent
+
+    bpy.ops.mesh.primitive_cylinder_add(vertices=max(16, teeth * 2), radius=radius * 0.84, depth=depth, location=(0, 0, 0))
+    hub = bpy.context.active_object
+    hub.name = f"{name}_hub"
+    add_bevel_smooth(hub, width=0.015, segments=2)
+    if mat:
+        hub.data.materials.append(mat)
+    hub.parent = holder
+
+    tooth_w = (2 * math.pi * radius) / (teeth * 2.2)
+    for i in range(teeth):
+        ang = (2 * math.pi * i) / teeth
+        tx = math.cos(ang) * radius * 0.90
+        ty = math.sin(ang) * radius * 0.90
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(tx, ty, 0), rotation=(0, 0, ang))
+        t = bpy.context.active_object
+        t.name = f"{name}_t{i}"
+        t.scale = (radius * 0.24, tooth_w, depth * 0.92)
+        add_bevel_smooth(t, width=0.01, segments=1)
+        if mat:
+            t.data.materials.append(mat)
+        t.parent = holder
+    return holder
 
 
 def create_curved_arrow(name, pts, mat, radius=0.045, parent=None):
@@ -197,11 +289,15 @@ def create_billboard_callout(name, text, loc, cam, accent_mat, bg_mat, txt_mat, 
     return holder
 
 
-def setup_studio_and_render(scene, mats, total_frames, res_scale=55, fps=15):
+def setup_studio_and_render(scene, mats, total_frames, res_scale=100, fps=24):
     scene.render.engine = "BLENDER_EEVEE_NEXT"
-    scene.eevee.taa_render_samples = 4
+    scene.eevee.taa_render_samples = 24
     scene.eevee.use_shadows = True
-    scene.eevee.use_raytracing = False
+    try:
+        scene.eevee.use_raytracing = True
+        scene.eevee.ray_tracing_options.resolution_scale = "2"
+    except Exception:
+        scene.eevee.use_raytracing = False
 
     scene.render.resolution_x = 1080
     scene.render.resolution_y = 1920
@@ -209,8 +305,7 @@ def setup_studio_and_render(scene, mats, total_frames, res_scale=55, fps=15):
     scene.render.fps = fps
     scene.frame_start = 1
     scene.frame_end = total_frames
-    scene.render.image_settings.file_format = "JPEG"
-    scene.render.image_settings.quality = 92
+    scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGB"
 
     scene.view_settings.view_transform = "AgX"
@@ -218,14 +313,14 @@ def setup_studio_and_render(scene, mats, total_frames, res_scale=55, fps=15):
         scene.view_settings.look = "AgX - Medium High Contrast"
     except Exception:
         pass
-    scene.view_settings.exposure = -0.10
+    scene.view_settings.exposure = 0.05
 
     world = bpy.data.worlds.new("StudioWorld")
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
-    bg.inputs["Color"].default_value = (0.78, 0.81, 0.85, 1.0)
-    bg.inputs["Strength"].default_value = 0.62
+    bg.inputs["Color"].default_value = (0.022, 0.030, 0.052, 1.0)
+    bg.inputs["Strength"].default_value = 0.45
 
     scene.use_nodes = True
     ct = scene.node_tree
@@ -233,14 +328,14 @@ def setup_studio_and_render(scene, mats, total_frames, res_scale=55, fps=15):
     comp = ct.nodes["Composite"]
     glare = ct.nodes.new("CompositorNodeGlare")
     glare.glare_type = "FOG_GLOW"
-    glare.quality = "MEDIUM"
-    glare.threshold = 1.6
+    glare.quality = "HIGH"
+    glare.threshold = 1.35
     glare.size = 7
-    glare.mix = -0.45
+    glare.mix = -0.55
     ct.links.new(rl.outputs["Image"], glare.inputs["Image"])
     ct.links.new(glare.outputs["Image"], comp.inputs["Image"])
 
-    bpy.ops.mesh.primitive_plane_add(size=70.0, location=(0, 0, -2.5))
+    bpy.ops.mesh.primitive_plane_add(size=70.0, location=(0, 0, -2.2))
     floor = bpy.context.active_object
     floor.name = "StudioFloor"
     floor.data.materials.append(mats["studio"])
@@ -255,9 +350,9 @@ def setup_studio_and_render(scene, mats, total_frames, res_scale=55, fps=15):
         l.data.color = color
         return l
 
-    add_area("KeyLight", (9.0, -8.5, 11.0), (46, 0, 44), 1100, 4.5, (1.0, 0.96, 0.88))
-    add_area("FillLight", (-9.0, -4.5, 6.0), (62, 0, -60), 360, 7.5, (0.82, 0.91, 1.0))
-    add_area("RimLight", (-2.5, 10.0, 9.0), (126, 0, -14), 720, 4.5, (0.95, 0.98, 1.0))
+    add_area("KeyLight", (8.5, -8.0, 10.5), (46, 0, 44), 1600, 4.5, (1.0, 0.95, 0.88))
+    add_area("FillLight", (-9.0, -4.5, 5.5), (62, 0, -60), 480, 7.5, (0.55, 0.78, 1.0))
+    add_area("RimLight", (-2.5, 10.0, 8.5), (126, 0, -14), 1400, 4.0, (0.90, 0.96, 1.0))
 
     target = bpy.data.objects.new("CamTarget", None)
     bpy.context.collection.objects.link(target)

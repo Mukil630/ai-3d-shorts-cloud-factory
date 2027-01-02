@@ -27,11 +27,9 @@ for cand in ["/home/mukil/jarvis-core/.env", ".env"]:
 
 ROOT = Path(__file__).resolve().parent
 TEXT_MODELS = (
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
     "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
 )
 
 
@@ -98,15 +96,19 @@ def generate_and_verify_blender_scene(topic_item: dict, script: dict, timeline_p
 
 TOPIC: {topic_item['topic']}
 ENGINEERING / SCIENCE MECHANISM: {topic_item.get('angle', '')}
-TIMED AUDIO BEATS (sync your 4 animation acts strictly to these seconds at 15 fps!):
+TIMED AUDIO BEATS (sync your 4 animation acts strictly to these seconds at 24 fps!):
 {beats_txt}
 
 PRE-BUILT STUDIO TOOLKIT AVAILABLE TO IMPORT (`import blender_pbr_toolkit as tk`):
 - `scene = tk.clear_scene()` (CRITICAL: ALWAYS call this FIRST and use the returned `scene` — NEVER grab `bpy.context.scene` before `clear_scene()`!)
 - `mats = tk.build_materials()` -> dict keys:
-  `'studio'`, `'earth'`, `'concrete'`, `'granite'`, `'steel'`, `'gold'`, `'tissue'`, `'plaque'`, `'titanium'`,
+  `'studio'`, `'dark_metal'`, `'earth'`, `'concrete'`, `'granite'`, `'steel'`, `'gold'`, `'tissue'`, `'plaque'`, `'titanium'`,
   `'water'`, `'glass'`, `'glow_cyan'`, `'glow_red'`, `'glow_green'`, `'glow_gold'`, `'label_bg'`, `'label_txt'`
-- `cam, target = tk.setup_studio_and_render(scene, mats, total_frames, res_scale=res_scale, fps=15)`
+- `cam, target = tk.setup_studio_and_render(scene, mats, total_frames, res_scale=res_scale, fps=24)`
+- `tk.add_bevel_smooth(obj, width=0.025, segments=2)` (ALWAYS call on hero meshes so edges catch studio rim highlights!)
+- `tk.create_pedestal(name="HeroPedestal", radius=2.4, height=0.22, z=-1.6, mats=mats, accent_key="glow_cyan")`
+- `tk.create_pipe_tube(name, pts_list_of_3tuples, mat, radius=0.055, parent=None)`
+- `tk.create_gear(name, teeth=12, radius=0.55, depth=0.16, loc=(0,0,0), mat=mats["steel"], parent=None)`
 - `tk.set_key(obj, data_path, frame, value=None, interp="BEZIER")`
 - `tk.set_vis(obj, start_f, end_f)` (hides obj outside [start_f, end_f])
 - `tk.create_curved_arrow(name, pts_list_of_3tuples, mat, radius=0.05, parent=None)`
@@ -115,11 +117,11 @@ PRE-BUILT STUDIO TOOLKIT AVAILABLE TO IMPORT (`import blender_pbr_toolkit as tk`
 STRICT BLENDER 4.2 LTS SAFETY RULES (MUST FOLLOW 100%):
 1. Parse CLI args after `--`: `--timeline <path>`, `--frames-dir <path>`, `--preview-dir <path>`, `--preview` (flag), `--scale <int>`.
 2. Use ONLY standard Blender 4.2 `bpy.ops.mesh.primitive_*_add`, `bpy.data.objects.new`, modifiers (`BEVEL`, `SUBSURF`, `WIREFRAME`, `SOLIDIFY`, `BOOLEAN`), and `tk.*` helpers — NEVER use deprecated Blender 2.8/3.x properties like `use_bloom`, `shadow_method`, `blend_method`, `PrincipledBSDF.inputs['Subsurface']`, or external file paths!
-3. Build a rich, detailed, recognizable 3D cutaway engineering/medical/science model for "{topic_item['topic']}" organized cleanly into 3–4 progressive Acts (Problem / Mechanism X-Ray / Action Physics / Safe Green Climax) with:
-   - Smooth animated mechanical/fluid/energy movement across all frames (moving parts, expanding meshes, animated curved arrows, glowing stress rings shifting red -> green!)
-   - Smoothly orbiting `cam` and `target` keyframes so the 3D scene feels truly cinematic (keep hero model centered near (0,0,0.6) within radius ~3.5 so nothing ever gets clipped in 9:16 portrait!).
+3. Build a rich, detailed, multi-part, beveled 3D cutaway engineering/medical/science model for "{topic_item['topic']}" sitting on `tk.create_pedestal(...)`, organized cleanly into 3–4 progressive Acts (Problem / Mechanism X-Ray / Action Physics / Safe Green Climax) with:
+   - Smooth animated mechanical/fluid/energy movement across all frames (moving parts, rotating gears, flowing pipe tubes, expanding cutaway shells, animated curved arrows, glowing stress rings shifting red -> green!)
+   - Smoothly orbiting & pushing-in `cam` and `target` keyframes so the 3D scene feels like Zack D. Films / NatGeo 3D (keep hero model centered near (0,0,0.6) within radius ~3.5 so nothing ever gets clipped in 9:16 portrait!).
    - 1 crisp 3D billboard callout label per Act positioned cleanly ABOVE the model (z=3.0..3.6).
-4. In `--preview` mode: render ONLY 2 hero frames (`frame = int(total_frames * 0.25)` and `int(total_frames * 0.72)`) into `preview_dir` as `p1.jpg` and `p2.jpg` (`bpy.ops.render.render(write_still=True)`).
+4. In `--preview` mode: render ONLY 2 hero frames (`frame = int(total_frames * 0.25)` and `int(total_frames * 0.72)`) into `preview_dir` as `p1.png` and `p2.png` (`bpy.ops.render.render(write_still=True)`).
 5. In full animation mode: set `scene.render.filepath = str(Path(frames_dir) / "frame_")` and run `bpy.ops.render.render(animation=True)`.
 6. Return ONLY clean executable Python code (no text outside the python block)."""
 
@@ -188,7 +190,7 @@ def render_blender_animation_mp4(
     work_dir: Path,
     out_mp4: Path,
     top_badge: str,
-    res_scale: int = 55,
+    res_scale: int = 100,
 ) -> tuple[Path, Path]:
     import assembler_3d
 
@@ -203,7 +205,7 @@ def render_blender_animation_mp4(
         old.unlink(missing_ok=True)
 
     t0 = time.time()
-    print(f"[BLENDER RENDER] Rendering full 15fps->30fps Blender 4.2 EEVEE Next animation ({tl['total_duration']:.1f}s, scale={res_scale}%)...", flush=True)
+    print(f"[BLENDER RENDER] Rendering full 24fps->30fps Blender EEVEE Next animation ({tl['total_duration']:.1f}s, scale={res_scale}%)...", flush=True)
     proc = _run_blender_cmd(
         blender_bin,
         scene_py,
@@ -230,14 +232,14 @@ def render_blender_animation_mp4(
     assembler_3d.write_pop_captions(tl, top_badge, ass_path)
     ass_esc = str(ass_path.resolve()).replace("\\", "/").replace(":", r"\:")
 
-    # Upscale cleanly to broadcast 1080x1920 @ 30fps + burn kinetic pop captions + mux Gemini 2.5 Tamil audio!
+    # Encode crisp broadcast 1080x1920 @ 30fps + burn kinetic pop captions + mux Gemini 2.5 Tamil audio!
     subprocess.run([
         "ffmpeg", "-y",
         "-framerate", f"{src_fps:.3f}",
         "-i", str(frames_dir / f"frame_%04d{ext}"),
         "-i", str(tl["master_wav"]),
-        "-vf", f"scale=1080:1920:flags=lanczos,fps=30,unsharp=5:5:0.45:3:3:0.20,ass='{ass_esc}',format=yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-vf", f"scale=1080:1920:flags=lanczos,fps=30,unsharp=5:5:0.35:3:3:0.15,ass='{ass_esc}',format=yuv420p",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "16",
         "-c:a", "aac", "-b:a", "192k",
         "-shortest", "-movflags", "+faststart",
         str(out_mp4),

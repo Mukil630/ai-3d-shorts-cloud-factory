@@ -1,12 +1,11 @@
 name: Daily 1PM IST Blender 3D Cutaway Short
 
 on:
-  schedule:
-    # 04:15 UTC (09:45 AM IST) early anti-lag slot + 05:45 UTC (11:15 AM IST) + 06:25 UTC (11:55 AM IST)
-    # Atomic IST same-day dedup guarantees strictly 1 upload/day scheduled at exact 01:00 PM IST!
-    - cron: '15 4 * * *'
-    - cron: '45 5 * * *'
-    - cron: '25 6 * * *'
+  # PAUSED: Switched from daily quantity uploads to quality-first curated Blender 3D uploads
+  # schedule:
+  #   - cron: '15 4 * * *'
+  #   - cron: '45 5 * * *'
+  #   - cron: '25 6 * * *'
   workflow_dispatch:
     inputs:
       engine:
